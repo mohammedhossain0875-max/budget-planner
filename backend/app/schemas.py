@@ -1,0 +1,132 @@
+"""Request and response shapes. Pydantic checks every request against these
+automatically and returns a clear 422 error if something is wrong."""
+
+from datetime import date
+from decimal import Decimal
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, BeforeValidator, EmailStr, Field, StringConstraints
+
+from app.config import (
+    CATEGORIES,
+    DEFAULT_HOME_CURRENCY,
+    DEFAULT_LOCAL_CURRENCY,
+    SUPPORTED_CURRENCIES,
+)
+
+
+def _check_currency(value: object) -> str:
+    if not isinstance(value, str) or value.strip().upper() not in SUPPORTED_CURRENCIES:
+        raise ValueError(f"Unsupported currency. Use one of: {', '.join(sorted(SUPPORTED_CURRENCIES))}")
+    return value.strip().upper()
+
+
+Currency = Annotated[str, BeforeValidator(_check_currency)]
+# Up to 2 decimal places, e.g. 37.50
+Money = Annotated[Decimal, Field(max_digits=12, decimal_places=2)]
+PositiveMoney = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
+Category = Literal[tuple(CATEGORIES)]  # type: ignore[valid-type]
+Kind = Literal["expense", "income"]
+
+
+# --- users ------------------------------------------------------------------
+
+class UserCreate(BaseModel):
+    email: EmailStr
+    password: Annotated[str, Field(min_length=8, max_length=128)]
+    home_currency: Currency = DEFAULT_HOME_CURRENCY
+    local_currency: Currency = DEFAULT_LOCAL_CURRENCY
+
+
+class UserOut(BaseModel):
+    id: int
+    email: str
+    home_currency: str
+    local_currency: str
+
+
+class Token(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+
+
+# --- accounts ---------------------------------------------------------------
+
+class AccountCreate(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    currency: Currency
+    opening_balance: Money = Decimal("0")
+
+
+class AccountOut(BaseModel):
+    id: int
+    name: str
+    currency: str
+    opening_balance: Decimal
+    balance: Decimal
+    # The balance converted at today's rate. None if no rate is available.
+    balance_local: Decimal | None
+    balance_home: Decimal | None
+    local_currency: str
+    home_currency: str
+
+
+# --- transactions -----------------------------------------------------------
+
+class TransactionCreate(BaseModel):
+    account_id: int
+    kind: Kind
+    amount: PositiveMoney  # in the account's currency
+    category: Category
+    occurred_on: date | None = None  # defaults to today
+    note: Annotated[str, Field(max_length=255)] | None = None
+
+
+class TransactionOut(BaseModel):
+    id: int
+    account_id: int
+    kind: str
+    amount: Decimal
+    currency: str
+    category: str
+    occurred_on: date
+    note: str | None
+    amount_local: Decimal  # converted at the rate on occurred_on
+    amount_home: Decimal
+    local_currency: str
+    home_currency: str
+
+
+# --- summary ----------------------------------------------------------------
+
+class CategoryTotal(BaseModel):
+    category: str
+    total_local: Decimal
+    total_home: Decimal
+
+
+class MonthSummary(BaseModel):
+    month: str
+    local_currency: str
+    home_currency: str
+    income_local: Decimal
+    income_home: Decimal
+    expenses_local: Decimal
+    expenses_home: Decimal
+    net_local: Decimal
+    net_home: Decimal
+    expenses_by_category: list[CategoryTotal]
+
+
+# --- rates ------------------------------------------------------------------
+
+class RateOut(BaseModel):
+    from_currency: str
+    to_currency: str
+    on: date
+    rate: Decimal
+
+
+class ConversionOut(RateOut):
+    amount: Decimal
+    converted: Decimal
