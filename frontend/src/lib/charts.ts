@@ -27,7 +27,8 @@ export const CATEGORY_COLORS: Record<string, string> = {
   health: '#14b8a6',
   clothing: '#f97316',
   entertainment: '#a855f7',
-  transfer: '#64748b',
+  fees: '#b45309',
+  'family support': '#0ea5e9',
   salary: '#22c55e',
   other: '#94a3b8',
 }

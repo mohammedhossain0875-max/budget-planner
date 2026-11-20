@@ -33,6 +33,8 @@ def month_summary(
         .join(Account)
         .where(
             Account.user_id == user.id,
+            # Transfers between your own accounts are not spending or income.
+            Transaction.kind.in_(("expense", "income")),
             Transaction.occurred_on >= start,
             Transaction.occurred_on < end,
         )

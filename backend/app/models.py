@@ -47,13 +47,23 @@ class Account(Base):
 
 
 class Transaction(Base):
-    """Money in (income) or out (expense) of one account."""
+    """One line in an account's history.
+
+    kind:
+      "expense" / "income"           normal spending and income (counted in summaries)
+      "transfer_out" / "transfer_in" one side of a Transfer between your own accounts
+                                     (NOT counted as spending or income)
+    """
 
     __tablename__ = "transactions"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
-    kind: Mapped[str] = mapped_column(String(10))  # "expense" or "income"
+    kind: Mapped[str] = mapped_column(String(20))
+    # Set for both sides of a transfer AND its fee, so they're deleted together.
+    transfer_id: Mapped[int | None] = mapped_column(
+        ForeignKey("transfers.id", ondelete="CASCADE"), index=True, default=None
+    )
     amount_minor: Mapped[int]  # always positive, in the account's currency
     currency: Mapped[str] = mapped_column(String(3))
     category: Mapped[str] = mapped_column(String(50))
@@ -68,6 +78,35 @@ class Transaction(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     account: Mapped[Account] = relationship(back_populates="transactions")
+    transfer: Mapped["Transfer | None"] = relationship(back_populates="transactions")
+
+
+class Transfer(Base):
+    """Moving your own money between two of your accounts, e.g. SAR at Al Rajhi -> CAD at RBC.
+
+    It creates linked rows: a "transfer_out" in the sending account, a "transfer_in"
+    in the receiving account, and (if there is one) a "fees" expense.
+    """
+
+    __tablename__ = "transfers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    from_account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
+    to_account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
+    amount_sent_minor: Mapped[int]  # in the sending account's currency
+    amount_received_minor: Mapped[int]  # in the receiving account's currency
+    fee_minor: Mapped[int] = mapped_column(default=0)  # in the sending account's currency
+    # The market rate that day, saved so we can show how much the bank's rate cost you.
+    market_rate: Mapped[str] = mapped_column(String(40))
+    occurred_on: Mapped[date] = mapped_column(Date, index=True)
+    note: Mapped[str | None] = mapped_column(String(255), default=None)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    from_account: Mapped[Account] = relationship(foreign_keys=[from_account_id])
+    to_account: Mapped[Account] = relationship(foreign_keys=[to_account_id])
+    transactions: Mapped[list[Transaction]] = relationship(
+        back_populates="transfer", cascade="all, delete-orphan"
+    )
 
 
 class ExchangeRate(Base):

@@ -2,11 +2,12 @@ import { useState } from 'react'
 import { Bar, Doughnut } from 'react-chartjs-2'
 import { Link } from 'react-router'
 import { useAccounts, useMe, useSummaries, useSummary, useTransactions } from '../api/hooks'
-import type { MonthSummary } from '../api/types'
+import type { Account, MonthSummary } from '../api/types'
 import { Card, EmptyState, ErrorBox, Loading, PageHeader, inputClass } from '../components/ui'
 import { totalBalance } from '../lib/accounts'
 import { CATEGORY_COLORS, EXPENSE_COLOR, INCOME_COLOR } from '../lib/charts'
 import { categoryLabel, currentMonth, formatDate, formatMoney, lastMonths, monthLabel } from '../lib/format'
+import { amountColor, describe, isMoneyIn } from '../lib/transactions'
 
 export function DashboardPage() {
   const me = useMe()
@@ -74,7 +75,7 @@ export function DashboardPage() {
         </Card>
       </div>
 
-      <RecentTransactions month={month} local={local} />
+      <RecentTransactions month={month} local={local} accounts={list} />
     </>
   )
 }
@@ -166,7 +167,7 @@ function TrendChart({ endMonth, currency }: { endMonth: string; currency: string
   )
 }
 
-function RecentTransactions({ month, local }: { month: string; local: string }) {
+function RecentTransactions({ month, local, accounts }: { month: string; local: string; accounts: Account[] }) {
   const transactions = useTransactions({ month })
   const recent = (transactions.data ?? []).slice(0, 5)
   return (
@@ -183,11 +184,11 @@ function RecentTransactions({ month, local }: { month: string; local: string }) 
         {recent.map((t) => (
           <li key={t.id} className="flex items-center justify-between gap-4 py-2.5 text-sm">
             <div>
-              <p className="font-medium">{categoryLabel(t.category)}{t.note && <span className="font-normal text-slate-500"> · {t.note}</span>}</p>
+              <p className="font-medium">{describe(t, accounts)}{t.note && <span className="font-normal text-slate-500"> · {t.note}</span>}</p>
               <p className="text-xs text-slate-500">{formatDate(t.occurred_on)}</p>
             </div>
-            <p className={t.kind === 'income' ? 'font-medium text-brand-600' : 'font-medium'}>
-              {t.kind === 'income' ? '+' : '−'} {formatMoney(t.amount_local, local)}
+            <p className={`font-medium ${amountColor(t)}`}>
+              {isMoneyIn(t) ? '+' : '−'} {formatMoney(t.amount_local, local)}
             </p>
           </li>
         ))}

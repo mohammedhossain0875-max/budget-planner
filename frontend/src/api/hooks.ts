@@ -5,10 +5,13 @@ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/rea
 import { api, query } from './client'
 import type {
   Account,
+  Conversion,
   MonthSummary,
   NewAccount,
   NewTransaction,
+  NewTransfer,
   Transaction,
+  Transfer,
   TransactionFilters,
   User,
 } from './types'
@@ -20,6 +23,8 @@ export const keys = {
   accounts: ['accounts'] as const,
   transactions: (filters: TransactionFilters = {}) => ['transactions', filters] as const,
   summary: (month: string) => ['summary', month] as const,
+  transfers: ['transfers'] as const,
+  conversion: (from: string, to: string, amount: string, on: string) => ['conversion', from, to, amount, on] as const,
   categories: ['categories'] as const,
   currencies: ['currencies'] as const,
 }
@@ -80,6 +85,7 @@ function useRefreshMoneyData() {
       client.invalidateQueries({ queryKey: ['accounts'] }),
       client.invalidateQueries({ queryKey: ['transactions'] }),
       client.invalidateQueries({ queryKey: ['summary'] }),
+      client.invalidateQueries({ queryKey: ['transfers'] }),
     ])
 }
 
@@ -114,5 +120,37 @@ export function useDeleteTransaction() {
   return useMutation({
     mutationFn: (id: number) => api<void>(`/transactions/${id}`, { method: 'DELETE' }),
     onSuccess: refresh,
+  })
+}
+
+export function useTransfers() {
+  return useQuery({ queryKey: keys.transfers, queryFn: () => api<Transfer[]>('/transfers') })
+}
+
+export function useCreateTransfer() {
+  const refresh = useRefreshMoneyData()
+  return useMutation({
+    mutationFn: (transfer: NewTransfer) =>
+      api<Transfer>('/transfers', { method: 'POST', body: JSON.stringify(transfer) }),
+    onSuccess: refresh,
+  })
+}
+
+export function useDeleteTransfer() {
+  const refresh = useRefreshMoneyData()
+  return useMutation({
+    mutationFn: (id: number) => api<void>(`/transfers/${id}`, { method: 'DELETE' }),
+    onSuccess: refresh,
+  })
+}
+
+/** Market-rate estimate, e.g. 7500 SAR -> CAD on a given day. Only runs once the amount is valid. */
+export function useConversion(from: string, to: string, amount: string, on: string) {
+  const valid = from !== '' && to !== '' && from !== to && /^\d+(\.\d{1,2})?$/.test(amount) && Number(amount) > 0
+  return useQuery({
+    queryKey: keys.conversion(from, to, amount, on),
+    queryFn: () => api<Conversion>(`/rates/convert${query({ amount, from, to, on })}`),
+    enabled: valid,
+    staleTime: 5 * 60_000,
   })
 }

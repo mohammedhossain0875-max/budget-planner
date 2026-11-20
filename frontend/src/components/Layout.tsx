@@ -7,6 +7,7 @@ const links = [
   { to: '/', label: 'Dashboard', end: true },
   { to: '/accounts', label: 'Accounts', end: false },
   { to: '/transactions', label: 'Transactions', end: false },
+  { to: '/transfers', label: 'Transfers', end: false },
 ]
 
 export function Layout() {
@@ -18,7 +19,7 @@ export function Layout() {
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
           <Logo />
-          <nav className="order-last flex w-full gap-1 sm:order-none sm:w-auto">
+          <nav className="order-last -mx-1 flex w-full gap-1 overflow-x-auto sm:order-none sm:w-auto">
             {links.map((link) => (
               <NavLink
                 key={link.to}

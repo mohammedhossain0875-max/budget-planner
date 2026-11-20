@@ -1,11 +1,11 @@
 from fastapi import APIRouter, Depends, Response, status
-from sqlalchemy import case, func, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
 from app.database import get_db
 from app.deps import get_rate_service, not_found
-from app.models import Account, Transaction, User
+from app.models import Account, Transaction, Transfer, User
 from app.money import convert_minor, from_minor, to_minor
 from app.rates import RateService, RateUnavailable
 from app.schemas import AccountCreate, AccountOut
@@ -21,8 +21,9 @@ def get_owned_account(db: Session, user: User, account_id: int) -> Account:
 
 
 def balance_minor(db: Session, account: Account) -> int:
-    """Opening balance + income - expenses, in the account's own currency."""
-    signed = case((Transaction.kind == "income", Transaction.amount_minor), else_=-Transaction.amount_minor)
+    """Opening balance + money in - money out, in the account's own currency."""
+    money_in = Transaction.kind.in_(("income", "transfer_in"))
+    signed = case((money_in, Transaction.amount_minor), else_=-Transaction.amount_minor)
     total = db.scalar(
         select(func.coalesce(func.sum(signed), 0)).where(Transaction.account_id == account.id)
     )
@@ -96,7 +97,16 @@ def delete_account(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Deletes the account AND all its transactions."""
-    db.delete(get_owned_account(db, user, account_id))
+    """Deletes the account, all its transactions, and every transfer it was part of
+    (including the other side of those transfers, so no half-transfers are left behind)."""
+    account = get_owned_account(db, user, account_id)
+    transfers = db.scalars(
+        select(Transfer).where(or_(Transfer.from_account_id == account.id, Transfer.to_account_id == account.id))
+    ).all()
+    for transfer in transfers:
+        db.delete(transfer)
+    db.flush()  # remove the transfers (and their rows) first
+    db.expire(account, ["transactions"])  # forget the account's already-deleted rows
+    db.delete(account)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

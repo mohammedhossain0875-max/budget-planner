@@ -5,12 +5,14 @@ import {
   useCategories,
   useCreateTransaction,
   useDeleteTransaction,
+  useDeleteTransfer,
   useMe,
   useTransactions,
 } from '../api/hooks'
 import type { Account, Kind, Transaction, TransactionFilters } from '../api/types'
 import { Button, Card, EmptyState, ErrorBox, Field, inputClass, Loading, PageHeader } from '../components/ui'
 import { categoryLabel, currentMonth, formatDate, formatMoney, todayISO } from '../lib/format'
+import { amountColor, describe, isMoneyIn } from '../lib/transactions'
 
 export function TransactionsPage() {
   const accounts = useAccounts()
@@ -80,7 +82,19 @@ function Filters({ filters, onChange, accounts }: {
 function TransactionTable({ transactions, accounts }: { transactions: Transaction[]; accounts: Account[] }) {
   const me = useMe()
   const deleteTransaction = useDeleteTransaction()
+  const deleteTransfer = useDeleteTransfer()
   const accountName = (id: number) => accounts.find((a) => a.id === id)?.name ?? '—'
+
+  function handleDelete(t: Transaction) {
+    if (t.transfer_id !== null) {
+      // Both sides of a transfer (and its fee) belong together.
+      if (window.confirm('This is part of a transfer. Delete the whole transfer (both accounts and any fee)?')) {
+        deleteTransfer.mutate(t.transfer_id)
+      }
+    } else if (window.confirm('Delete this transaction?')) {
+      deleteTransaction.mutate(t.id)
+    }
+  }
 
   if (transactions.length === 0) {
     return <EmptyState title="No transactions match these filters">Try another month, or add one with the form.</EmptyState>
@@ -92,7 +106,7 @@ function TransactionTable({ transactions, accounts }: { transactions: Transactio
   return (
     // `relative` keeps the screen-reader-only header (position: absolute) inside the scroll box
     <Card className="relative overflow-x-auto p-0">
-      <ErrorBox error={deleteTransaction.error} />
+      <ErrorBox error={deleteTransaction.error ?? deleteTransfer.error} />
       <table className="w-full min-w-[640px] text-sm">
         <thead className="border-b border-slate-200 bg-slate-50 text-left text-slate-500">
           <tr>
@@ -106,13 +120,13 @@ function TransactionTable({ transactions, accounts }: { transactions: Transactio
         </thead>
         <tbody className="divide-y divide-slate-100">
           {transactions.map((t) => {
-            const sign = t.kind === 'expense' ? '−' : '+'
-            const color = t.kind === 'expense' ? 'text-slate-900' : 'text-brand-600'
+            const sign = isMoneyIn(t) ? '+' : '−'
+            const color = amountColor(t)
             return (
               <tr key={t.id}>
                 <td className="whitespace-nowrap px-4 py-3 text-slate-600">{formatDate(t.occurred_on)}</td>
                 <td className="px-4 py-3">
-                  <p className="font-medium">{categoryLabel(t.category)}</p>
+                  <p className="font-medium">{describe(t, accounts)}</p>
                   {t.note && <p className="text-xs text-slate-500">{t.note}</p>}
                 </td>
                 <td className="px-4 py-3 text-slate-600">{accountName(t.account_id)}</td>
@@ -124,8 +138,8 @@ function TransactionTable({ transactions, accounts }: { transactions: Transactio
                 </td>
                 <td className="px-2 py-3 text-right">
                   <Button variant="danger" className="px-2 py-1"
-                    aria-label={`Delete ${t.category} transaction from ${t.occurred_on}`}
-                    onClick={() => window.confirm('Delete this transaction?') && deleteTransaction.mutate(t.id)}>
+                    aria-label={`Delete ${describe(t, accounts)} from ${t.occurred_on}`}
+                    onClick={() => handleDelete(t)}>
                     Delete
                   </Button>
                 </td>
@@ -172,7 +186,7 @@ function NewTransactionForm({ accounts }: { accounts: Account[] }) {
           {(['expense', 'income'] as const).map((k) => (
             <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => {
               setKind(k)
-              setCategory(k === 'income' ? 'transfer' : 'groceries')
+              setCategory(k === 'income' ? 'family support' : 'groceries')
             }}
               className={`rounded-md py-1.5 text-sm font-medium capitalize ${kind === k ? 'bg-white shadow-sm' : 'text-slate-500'}`}>
               {k}

@@ -28,7 +28,17 @@ def transaction_out(t: Transaction, user: User) -> TransactionOut:
         amount_home=from_minor(t.home_amount_minor),
         local_currency=user.local_currency,
         home_currency=user.home_currency,
+        transfer_id=t.transfer_id,
+        transfer_account_id=_other_account(t),
     )
+
+
+def _other_account(t: Transaction) -> int | None:
+    if t.transfer is None:
+        return None
+    if t.kind == "transfer_in":
+        return t.transfer.from_account_id
+    return t.transfer.to_account_id  # transfer_out, or the transfer's fee
 
 
 def get_owned_transaction(db: Session, user: User, transaction_id: int) -> Transaction:
@@ -108,6 +118,10 @@ def delete_transaction(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    db.delete(get_owned_transaction(db, user, transaction_id))
+    t = get_owned_transaction(db, user, transaction_id)
+    if t.transfer_id is not None:
+        # Deleting one side would leave money appearing from nowhere.
+        raise HTTPException(status_code=409, detail="This is part of a transfer. Delete the whole transfer instead.")
+    db.delete(t)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

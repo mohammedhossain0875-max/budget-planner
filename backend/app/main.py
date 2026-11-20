@@ -8,16 +8,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import CATEGORIES, CORS_ORIGINS, SUPPORTED_CURRENCIES
-from app.database import Base, engine
+from app.database import engine
+from app.migrate import upgrade_to_latest
 from app.rates import RateUnavailable
-from app.routers import accounts, auth, rates, summary, transactions
+from app.routers import accounts, auth, rates, summary, transactions, transfers
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Creates missing tables on startup. Fine for now; we'll switch to
-    # Alembic migrations before deploying, so table changes don't lose data.
-    Base.metadata.create_all(engine)
+    # Brings the database up to the latest structure (decision 28: Alembic migrations).
+    upgrade_to_latest(engine)
     yield
 
 
@@ -36,7 +36,7 @@ def rate_unavailable(request: Request, exc: RateUnavailable):
     return JSONResponse(status_code=503, content={"detail": str(exc)})
 
 
-for module in (auth, accounts, transactions, summary, rates):
+for module in (auth, accounts, transactions, transfers, summary, rates):
     app.include_router(module.router)
 
 

@@ -5,7 +5,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, BeforeValidator, EmailStr, Field, StringConstraints
+from pydantic import BaseModel, BeforeValidator, EmailStr, Field, StringConstraints, model_validator
 
 from app.config import (
     CATEGORIES,
@@ -25,6 +25,7 @@ Currency = Annotated[str, BeforeValidator(_check_currency)]
 # Up to 2 decimal places, e.g. 37.50
 Money = Annotated[Decimal, Field(max_digits=12, decimal_places=2)]
 PositiveMoney = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
+NonNegativeMoney = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
 Category = Literal[tuple(CATEGORIES)]  # type: ignore[valid-type]
 Kind = Literal["expense", "income"]
 
@@ -85,7 +86,7 @@ class TransactionCreate(BaseModel):
 class TransactionOut(BaseModel):
     id: int
     account_id: int
-    kind: str
+    kind: str  # expense, income, transfer_out or transfer_in
     amount: Decimal
     currency: str
     category: str
@@ -95,6 +96,50 @@ class TransactionOut(BaseModel):
     amount_home: Decimal
     local_currency: str
     home_currency: str
+    transfer_id: int | None  # set if this row is part of a transfer (or its fee)
+    transfer_account_id: int | None  # the other account in that transfer
+
+
+# --- transfers --------------------------------------------------------------
+
+class TransferCreate(BaseModel):
+    from_account_id: int
+    to_account_id: int
+    amount_sent: PositiveMoney  # in the sending account's currency
+    # What actually arrived, in the receiving account's currency.
+    # Leave it out to use the market rate.
+    amount_received: PositiveMoney | None = None
+    fee: NonNegativeMoney = Decimal("0")  # in the sending account's currency
+    occurred_on: date | None = None
+    note: Annotated[str, Field(max_length=255)] | None = None
+
+    @model_validator(mode="after")
+    def different_accounts(self):
+        if self.from_account_id == self.to_account_id:
+            raise ValueError("Pick two different accounts")
+        return self
+
+
+class TransferOut(BaseModel):
+    id: int
+    from_account_id: int
+    from_account_name: str
+    to_account_id: int
+    to_account_name: str
+    amount_sent: Decimal
+    currency_sent: str
+    amount_received: Decimal
+    currency_received: str
+    fee: Decimal  # in currency_sent
+    occurred_on: date
+    note: str | None
+    market_rate: Decimal  # 1 currency_sent = market_rate currency_received, that day
+    effective_rate: Decimal  # the rate you actually got
+    market_amount: Decimal  # what you'd have received at the market rate
+    # How much less you received than at the market rate (in currency_received).
+    # This is the cost hidden in the bank's exchange rate. Negative = better than market.
+    rate_cost: Decimal
+    rate_cost_percent: Decimal
 
 
 # --- summary ----------------------------------------------------------------

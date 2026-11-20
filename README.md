@@ -4,7 +4,7 @@ A budgeting app for international students whose money comes from home in one
 currency (e.g. Saudi riyals) but who spend in another (e.g. Canadian dollars).
 Every balance and expense is shown in **both** currencies.
 
-> Status: week 2 of 6. FastAPI backend + React frontend with a dashboard and charts.
+> Status: week 2 of 6, plus transfers. FastAPI backend + React frontend with a dashboard and charts.
 
 ## Features so far
 - **Sign up / log in** with email + password (Argon2 hashing, JWT tokens)
@@ -15,8 +15,11 @@ Every balance and expense is shown in **both** currencies.
 - **Exchange rates and converter**, with history
 - **Web app**: sign-up/login screens, accounts, transactions with filters, and a dashboard
 - **Dashboard charts**: spending by category (doughnut) and income vs expenses over 6 months (bar)
+- **Transfers between your own accounts** (e.g. SAR at home → CAD here): not counted as spending,
+  and shows **how much the bank's exchange rate really cost you** compared with the market rate
+- **Database migrations** with Alembic, so updates never lose data
 - Works on phones and desktops
-- 31 automated backend tests
+- 46 automated backend tests
 
 ## Design decisions
 | Decision | Choice | Why |
@@ -38,6 +41,11 @@ Every balance and expense is shown in **both** currencies.
 | Login token | localStorage | Stay logged in after a refresh; tokens expire after 60 minutes to limit risk |
 | Loading data | TanStack Query | Handles loading, errors, caching and refreshing after changes |
 | Navigation | React Router | Real URLs (/accounts, /transactions) and a working back button |
+| Transfers: storage | One transfer record + a linked row in each account's history | Balances and histories just work; summaries skip transfer rows; both sides are deleted together |
+| Transfers: amounts | Enter what was sent and what actually arrived (pre-filled at market rate) | Records your real rate, so the app can show the cost hidden in the bank's rate |
+| Transfers: fees | Optional fee, counted as spending in a "fees" category | A fee is money really lost, unlike the transfer itself |
+| "transfer" category | Renamed to "family support" | Money from family is real income; "transfer" now means moving your own money |
+| Database changes | Alembic migrations | Versioned, reviewable changes that keep existing data; the app applies them on startup |
 
 Only currencies with 2 decimal places are supported for now (JPY, KWD, BHD etc. are not yet).
 
@@ -72,6 +80,12 @@ In development, the frontend forwards `/api/...` requests to the backend (see `f
 
 Set a `SECRET_KEY` environment variable to keep logins working across restarts.
 
+**Database changes:** the backend applies migrations automatically on startup. To work with them yourself (in `backend/`):
+```bash
+alembic upgrade head                                  # apply all migrations
+alembic revision --autogenerate -m "describe change"  # draft a migration after editing models.py
+```
+
 ## Run the checks
 ```bash
 cd backend
@@ -94,16 +108,18 @@ backend/
     schemas.py       request/response shapes and validation
     money.py         integer money helpers
     rates.py         exchange rates: peg, API, caching, fallback
+    migrate.py       runs Alembic migrations on startup
     auth.py          password hashing, tokens, current user
-    routers/         endpoints: auth, accounts, transactions, summary, rates
-  tests/             pytest suite (fake rates, in-memory database)
+    routers/         endpoints: auth, accounts, transactions, transfers, summary, rates
+  migrations/        Alembic migration files (database version history)
+  tests/             pytest suite (fake rates, in-memory database, migrations)
 frontend/
   src/
     main.tsx         app setup: TanStack Query, router, login state
     App.tsx          routes and login protection
     api/             backend calls: types, fetch wrapper, query hooks
     auth/            login state (token in localStorage)
-    pages/           Dashboard, Accounts, Transactions, Login, Register
+    pages/           Dashboard, Accounts, Transactions, Transfers, Login, Register
     components/      layout, navigation and shared UI pieces
     lib/             money/date formatting, chart setup
 ```
@@ -113,7 +129,8 @@ frontend/
 - [x] Week 2: React frontend + dashboard charts
 - [ ] Week 3: monthly budgets per category, rate history charts
 - [ ] Week 4: runway forecast ("your money lasts until...") + recurring expenses
-- [ ] Week 5: rate alerts by email, true transfer-cost calculator
-- [ ] Week 6: PostgreSQL + Alembic migrations, deploy, demo GIF
+- [x] Extra: transfers between accounts, with the real cost of the bank's rate; Alembic migrations
+- [ ] Week 5: rate alerts by email, compare transfer providers
+- [ ] Week 6: PostgreSQL, deploy, demo GIF
 
 *Not financial advice. Rates are informational, from European Central Bank data via Frankfurter.*

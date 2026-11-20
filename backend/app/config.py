@@ -3,6 +3,7 @@
 import os
 import secrets
 import warnings
+from pathlib import Path
 
 # Defaults offered at sign-up (each user picks their own).
 DEFAULT_HOME_CURRENCY = "SAR"
@@ -21,13 +22,16 @@ SUPPORTED_CURRENCIES = {
 }
 
 # Expense/income categories (fixed list for now; custom categories later).
+# Moving money between your own accounts is NOT a category: it's a transfer (see routers/transfers.py).
 CATEGORIES = [
     "rent", "utilities", "groceries", "dining", "transit", "phone",
-    "tuition", "books", "health", "clothing", "entertainment",
-    "transfer", "salary", "other",
+    "tuition", "books", "health", "clothing", "entertainment", "fees",
+    "family support", "salary", "other",
 ]
 
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./budget.db")
+# Default: backend/budget.db, no matter which folder the server is started from.
+_BACKEND_DIR = Path(__file__).resolve().parent.parent
+DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{(_BACKEND_DIR / 'budget.db').as_posix()}")
 
 # Secret used to sign login tokens. MUST be set in production.
 SECRET_KEY = os.getenv("SECRET_KEY")

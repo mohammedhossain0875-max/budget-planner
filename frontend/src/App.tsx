@@ -7,6 +7,7 @@ import { DashboardPage } from './pages/DashboardPage'
 import { LoginPage } from './pages/LoginPage'
 import { RegisterPage } from './pages/RegisterPage'
 import { TransactionsPage } from './pages/TransactionsPage'
+import { TransfersPage } from './pages/TransfersPage'
 
 /** Logged-out users get sent to /login, remembering where they wanted to go. */
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -40,6 +41,7 @@ export default function App() {
         <Route index element={<DashboardPage />} />
         <Route path="accounts" element={<AccountsPage />} />
         <Route path="transactions" element={<TransactionsPage />} />
+        <Route path="transfers" element={<TransfersPage />} />
       </Route>
       <Route path="*" element={<NotFound />} />
     </Routes>

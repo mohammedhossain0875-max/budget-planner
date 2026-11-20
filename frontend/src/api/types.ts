@@ -22,12 +22,15 @@ export interface Account {
   home_currency: string
 }
 
+// What you can create from the transaction form
 export type Kind = 'expense' | 'income'
+// What can appear in an account's history (transfers create the last two)
+export type TransactionKind = Kind | 'transfer_out' | 'transfer_in'
 
 export interface Transaction {
   id: number
   account_id: number
-  kind: Kind
+  kind: TransactionKind
   amount: Money
   currency: string
   category: string
@@ -37,6 +40,47 @@ export interface Transaction {
   amount_home: Money
   local_currency: string
   home_currency: string
+  transfer_id: number | null // set if this row is part of a transfer (or its fee)
+  transfer_account_id: number | null // the other account in that transfer
+}
+
+export interface Transfer {
+  id: number
+  from_account_id: number
+  from_account_name: string
+  to_account_id: number
+  to_account_name: string
+  amount_sent: Money
+  currency_sent: string
+  amount_received: Money
+  currency_received: string
+  fee: Money // in currency_sent
+  occurred_on: string
+  note: string | null
+  market_rate: string // 1 currency_sent = market_rate currency_received
+  effective_rate: string // the rate you actually got
+  market_amount: Money // what the market rate would have given
+  rate_cost: Money // how much less you received than at the market rate
+  rate_cost_percent: string
+}
+
+export interface NewTransfer {
+  from_account_id: number
+  to_account_id: number
+  amount_sent: Money
+  amount_received?: Money // leave out to use the market rate
+  fee?: Money
+  occurred_on?: string
+  note?: string
+}
+
+export interface Conversion {
+  from_currency: string
+  to_currency: string
+  on: string
+  rate: string
+  amount: Money
+  converted: Money
 }
 
 export interface CategoryTotal {
