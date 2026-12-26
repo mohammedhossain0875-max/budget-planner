@@ -11,7 +11,7 @@ from app.config import CATEGORIES, CORS_ORIGINS, SUPPORTED_CURRENCIES
 from app.database import engine
 from app.migrate import upgrade_to_latest
 from app.rates import RateUnavailable
-from app.routers import accounts, auth, budgets, rates, summary, transactions, transfers
+from app.routers import accounts, auth, budgets, forecast, rates, recurring, summary, transactions, transfers
 
 
 @asynccontextmanager
@@ -36,7 +36,7 @@ def rate_unavailable(request: Request, exc: RateUnavailable):
     return JSONResponse(status_code=503, content={"detail": str(exc)})
 
 
-for module in (auth, accounts, transactions, transfers, budgets, summary, rates):
+for module in (auth, accounts, transactions, transfers, budgets, recurring, forecast, summary, rates):
     app.include_router(module.router)
 
 

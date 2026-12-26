@@ -8,9 +8,10 @@ from app.deps import get_rate_service, not_found
 from app.models import Account, Transaction, Transfer, User
 from app.money import convert_minor, from_minor, to_minor
 from app.rates import RateService, RateUnavailable
+from app.recurring import add_due_transactions
 from app.schemas import AccountCreate, AccountOut
 
-router = APIRouter(prefix="/accounts", tags=["accounts"])
+router = APIRouter(prefix="/accounts", tags=["accounts"], dependencies=[Depends(add_due_transactions)])
 
 
 def get_owned_account(db: Session, user: User, account_id: int) -> Account:
@@ -97,7 +98,7 @@ def delete_account(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Deletes the account, all its transactions, and every transfer it was part of
+    """Deletes the account, all its transactions and recurring items, and every transfer it was part of
     (including the other side of those transfers, so no half-transfers are left behind)."""
     account = get_owned_account(db, user, account_id)
     transfers = db.scalars(

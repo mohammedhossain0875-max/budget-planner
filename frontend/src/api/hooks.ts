@@ -6,13 +6,16 @@ import { api, query } from './client'
 import type {
   Account,
   Conversion,
+  Forecast,
   MonthBudgets,
   MonthSummary,
   NewAccount,
   NewBudget,
+  NewRecurring,
   NewTransaction,
   NewTransfer,
   RateHistory,
+  Recurring,
   Transaction,
   Transfer,
   TransactionFilters,
@@ -27,6 +30,8 @@ export const keys = {
   transactions: (filters: TransactionFilters = {}) => ['transactions', filters] as const,
   summary: (month: string) => ['summary', month] as const,
   transfers: ['transfers'] as const,
+  recurring: ['recurring'] as const,
+  forecast: ['forecast'] as const,
   budgets: (month: string) => ['budgets', month] as const,
   rateHistory: (from: string, to: string, days: number) => ['rate-history', from, to, days] as const,
   conversion: (from: string, to: string, amount: string, on: string) => ['conversion', from, to, amount, on] as const,
@@ -92,6 +97,8 @@ function useRefreshMoneyData() {
       client.invalidateQueries({ queryKey: ['summary'] }),
       client.invalidateQueries({ queryKey: ['transfers'] }),
       client.invalidateQueries({ queryKey: ['budgets'] }), // spending changed
+      client.invalidateQueries({ queryKey: ['recurring'] }),
+      client.invalidateQueries({ queryKey: ['forecast'] }),
     ])
 }
 
@@ -157,23 +164,56 @@ export function useBudgets(month: string) {
   })
 }
 
-export function useSetBudget() {
+/** A budget also applies to later months, so refresh every month and the forecast. */
+function useRefreshBudgets() {
   const client = useQueryClient()
+  return () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: ['budgets'] }),
+      client.invalidateQueries({ queryKey: ['forecast'] }),
+    ])
+}
+
+export function useSetBudget() {
+  const refresh = useRefreshBudgets()
   return useMutation({
     mutationFn: ({ category, ...body }: NewBudget) =>
       api<MonthBudgets>(`/budgets/${encodeURIComponent(category)}`, { method: 'PUT', body: JSON.stringify(body) }),
-    // A budget also applies to later months, so refresh every month.
-    onSuccess: () => client.invalidateQueries({ queryKey: ['budgets'] }),
+    onSuccess: refresh,
   })
 }
 
 export function useStopBudget() {
-  const client = useQueryClient()
+  const refresh = useRefreshBudgets()
   return useMutation({
     mutationFn: ({ category, from_month }: { category: string; from_month: string }) =>
       api<void>(`/budgets/${encodeURIComponent(category)}${query({ from_month })}`, { method: 'DELETE' }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['budgets'] }),
+    onSuccess: refresh,
   })
+}
+
+export function useRecurring() {
+  return useQuery({ queryKey: keys.recurring, queryFn: () => api<Recurring[]>('/recurring') })
+}
+
+export function useCreateRecurring() {
+  const refresh = useRefreshMoneyData()
+  return useMutation({
+    mutationFn: (item: NewRecurring) => api<Recurring>('/recurring', { method: 'POST', body: JSON.stringify(item) }),
+    onSuccess: refresh, // if it's due today, it's already in the transactions
+  })
+}
+
+export function useStopRecurring() {
+  const refresh = useRefreshMoneyData()
+  return useMutation({
+    mutationFn: (id: number) => api<void>(`/recurring/${id}`, { method: 'DELETE' }),
+    onSuccess: refresh,
+  })
+}
+
+export function useForecast() {
+  return useQuery({ queryKey: keys.forecast, queryFn: () => api<Forecast>('/forecast') })
 }
 
 export function useRateHistory(from: string, to: string, days: number) {

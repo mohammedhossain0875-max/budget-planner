@@ -8,9 +8,10 @@ from app.deps import MONTH_PATTERN, get_rate_service, month_range
 from app.models import Account, Transaction, User
 from app.money import from_minor
 from app.rates import RateService
+from app.recurring import add_due_transactions
 from app.schemas import CategoryTotal, MonthSummary
 
-router = APIRouter(prefix="/summary", tags=["summary"])
+router = APIRouter(prefix="/summary", tags=["summary"], dependencies=[Depends(add_due_transactions)])
 
 
 @router.get("", response_model=MonthSummary)

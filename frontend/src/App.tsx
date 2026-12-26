@@ -5,6 +5,7 @@ import { Layout } from './components/Layout'
 import { AccountsPage } from './pages/AccountsPage'
 import { BudgetsPage } from './pages/BudgetsPage'
 import { DashboardPage } from './pages/DashboardPage'
+import { ForecastPage } from './pages/ForecastPage'
 import { LoginPage } from './pages/LoginPage'
 import { RatesPage } from './pages/RatesPage'
 import { RegisterPage } from './pages/RegisterPage'
@@ -44,6 +45,7 @@ export default function App() {
         <Route path="accounts" element={<AccountsPage />} />
         <Route path="transactions" element={<TransactionsPage />} />
         <Route path="budgets" element={<BudgetsPage />} />
+        <Route path="forecast" element={<ForecastPage />} />
         <Route path="transfers" element={<TransfersPage />} />
         <Route path="rates" element={<RatesPage />} />
       </Route>

@@ -8,10 +8,11 @@ from app.deps import MONTH_PATTERN, get_rate_service, month_range, not_found
 from app.models import Account, Transaction, User
 from app.money import convert_minor, from_minor, to_minor
 from app.rates import RateService
+from app.recurring import add_due_transactions
 from app.routers.accounts import get_owned_account
 from app.schemas import Category, TransactionCreate, TransactionOut
 
-router = APIRouter(prefix="/transactions", tags=["transactions"])
+router = APIRouter(prefix="/transactions", tags=["transactions"], dependencies=[Depends(add_due_transactions)])
 
 
 def transaction_out(t: Transaction, user: User) -> TransactionOut:
@@ -30,6 +31,7 @@ def transaction_out(t: Transaction, user: User) -> TransactionOut:
         home_currency=user.home_currency,
         transfer_id=t.transfer_id,
         transfer_account_id=_other_account(t),
+        recurring_id=t.recurring_id,
     )
 
 
@@ -59,7 +61,7 @@ def create_transaction(
     today = rates.today()
     occurred_on = payload.occurred_on or today
     if occurred_on > today:
-        # Decision 6: planned/future expenses come later, with the runway forecast.
+        # Decision 6: only things that happened. Planned ones are recurring items.
         raise HTTPException(status_code=422, detail="Future dates aren't supported yet")
 
     amount_minor = to_minor(payload.amount)

@@ -127,7 +127,11 @@ function TransactionTable({ transactions, accounts }: { transactions: Transactio
                 <td className="whitespace-nowrap px-4 py-3 text-slate-600">{formatDate(t.occurred_on)}</td>
                 <td className="px-4 py-3">
                   <p className="font-medium">{describe(t, accounts)}</p>
-                  {t.note && <p className="text-xs text-slate-500">{t.note}</p>}
+                  {(t.note || t.recurring_id !== null) && (
+                    <p className="text-xs text-slate-500">
+                      {[t.note, t.recurring_id !== null && 'Recurring'].filter(Boolean).join(' · ')}
+                    </p>
+                  )}
                 </td>
                 <td className="px-4 py-3 text-slate-600">{accountName(t.account_id)}</td>
                 <td className={`whitespace-nowrap px-4 py-3 text-right font-medium ${color}`}>

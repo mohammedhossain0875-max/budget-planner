@@ -44,6 +44,9 @@ class Account(Base):
     transactions: Mapped[list["Transaction"]] = relationship(
         back_populates="account", cascade="all, delete-orphan"
     )
+    recurring_items: Mapped[list["RecurringItem"]] = relationship(
+        back_populates="account", cascade="all, delete-orphan"
+    )
 
 
 class Transaction(Base):
@@ -64,6 +67,10 @@ class Transaction(Base):
     transfer_id: Mapped[int | None] = mapped_column(
         ForeignKey("transfers.id", ondelete="CASCADE"), index=True, default=None
     )
+    # Set if a recurring item added this row. Kept (as None) when that item is stopped.
+    recurring_id: Mapped[int | None] = mapped_column(
+        ForeignKey("recurring_items.id", ondelete="SET NULL"), index=True, default=None
+    )
     amount_minor: Mapped[int]  # always positive, in the account's currency
     currency: Mapped[str] = mapped_column(String(3))
     category: Mapped[str] = mapped_column(String(50))
@@ -79,6 +86,7 @@ class Transaction(Base):
 
     account: Mapped[Account] = relationship(back_populates="transactions")
     transfer: Mapped["Transfer | None"] = relationship(back_populates="transactions")
+    recurring_item: Mapped["RecurringItem | None"] = relationship(back_populates="transactions")
 
 
 class Transfer(Base):
@@ -127,6 +135,27 @@ class Budget(Base):
     # In the user's local currency. None = the budget stops from this month on.
     amount_minor: Mapped[int | None] = mapped_column(default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class RecurringItem(Base):
+    """Something that repeats, e.g. rent: 1200 CAD on the 1st of every month."""
+
+    __tablename__ = "recurring_items"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
+    name: Mapped[str] = mapped_column(String(100))
+    kind: Mapped[str] = mapped_column(String(20))  # expense or income
+    amount_minor: Mapped[int]  # in the account's currency
+    category: Mapped[str] = mapped_column(String(50))
+    frequency: Mapped[str] = mapped_column(String(10))  # weekly, monthly or yearly
+    start_on: Mapped[date] = mapped_column(Date)  # every later date is counted from this one
+    next_due: Mapped[date] = mapped_column(Date, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    account: Mapped[Account] = relationship(back_populates="recurring_items")
+    # Stopping an item keeps its past transactions (their recurring_id becomes None).
+    transactions: Mapped[list[Transaction]] = relationship(back_populates="recurring_item")
 
 
 class ExchangeRate(Base):

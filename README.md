@@ -4,7 +4,7 @@ A budgeting app for international students whose money comes from home in one
 currency (e.g. Saudi riyals) but who spend in another (e.g. Canadian dollars).
 Every balance and expense is shown in **both** currencies.
 
-> Status: week 3 of 6, plus transfers. FastAPI backend + React frontend with a dashboard, budgets and charts.
+> Status: week 4 of 6, plus transfers. FastAPI backend + React frontend with a dashboard, budgets, forecast and charts.
 
 ## Features so far
 - **Sign up / log in** with email + password (Argon2 hashing, JWT tokens)
@@ -18,11 +18,13 @@ Every balance and expense is shown in **both** currencies.
 - **Transfers between your own accounts** (e.g. SAR at home → CAD here): not counted as spending,
   and shows **how much the bank's exchange rate really cost you** compared with the market rate
 - **Monthly budgets per category** with progress bars and a warning at 80%; changing a budget never rewrites past months
+- **Recurring expenses and income** (weekly, monthly, yearly) that add themselves on their due date
+- **Forecast**: the date your money runs out, with a month-by-month breakdown
 - **Rates page** with a currency converter; works without any accounts
 - **Exchange rate history chart** (30 days, 90 days, 1 year) with the average, highest and lowest rate
 - **Database migrations** with Alembic, so updates never lose data
 - Works on phones and desktops
-- 63 automated backend tests
+- 92 automated backend tests
 
 ## Design decisions
 | Decision | Choice | Why |
@@ -33,7 +35,7 @@ Every balance and expense is shown in **both** currencies.
 | Which rate converts an expense | The rate on the expense's date, saved with it | History stays stable and shows what it really cost then |
 | Money in vs out | Positive amount + `kind` (expense/income) | Easy to validate and filter; no sign mistakes |
 | Categories | Fixed list (for now) | Clean charts, no typos; custom categories later |
-| Future-dated expenses | Not allowed yet | No exchange rate exists for a future day; planned expenses come with the forecast feature |
+| Future-dated expenses | Not allowed yet | No exchange rate exists for a future day; planned payments are recurring items instead |
 | Login | Built in-house from day one | Every table has an owner from the start; Argon2 + JWT |
 | Currencies | Each user picks at sign-up | Useful to students from any country, not just Saudi Arabia |
 | Other users' data | Returns 404, not 403 | Doesn't reveal which IDs exist |
@@ -53,6 +55,11 @@ Every balance and expense is shown in **both** currencies.
 | Budgets: currency | The local currency | It's what you spend day to day; a moving exchange rate doesn't use up your budget |
 | Rate history: source | Frankfurter's date-range request, saved in our database | One request for a whole period; later visits only ask for the days still missing |
 | Rate history: chart | 30-day, 90-day and 1-year buttons, next to the converter on the Rates page | Compare short and long trends for any two currencies, even with only one bank account |
+| Recurring: when due | Added automatically the next time the app is used | No typing and no background job; missed dates are caught up at each date's exchange rate |
+| Recurring: no duplicates | A request must first move the due date forward (one atomic update) before adding the transaction | Pages load several things at once, and only one of those requests can win |
+| Forecast: everyday spending | Your budgets, spread evenly over each month | Shows what your plan leads to; it warns about spending that has no budget |
+| Forecast: budget + recurring in one category | The recurring payment uses up the budget first | Rent with both is only counted once |
+| Forecast: income | Only income marked as recurring | A one-time gift isn't assumed to happen again |
 
 Only currencies with 2 decimal places are supported for now (JPY, KWD, BHD etc. are not yet).
 
@@ -111,13 +118,17 @@ backend/
     main.py          app setup, routes registered here
     config.py        settings, supported currencies, categories
     database.py      database connection
-    models.py        tables: users, accounts, transactions, transfers, budgets, exchange_rates
+    models.py        tables: users, accounts, transactions, transfers, budgets,
+                     recurring_items, exchange_rates
     schemas.py       request/response shapes and validation
     money.py         integer money helpers
     rates.py         exchange rates: peg, API, caching, fallback
+    recurring.py     due dates, adds recurring items when due
+    forecast.py      simulates your balance day by day
     migrate.py       runs Alembic migrations on startup
     auth.py          password hashing, tokens, current user
-    routers/         endpoints: auth, accounts, transactions, transfers, budgets, summary, rates
+    routers/         endpoints: auth, accounts, transactions, transfers, budgets, recurring,
+                     forecast, summary, rates
   migrations/        Alembic migration files (database version history)
   tests/             pytest suite (fake rates, in-memory database, migrations)
 frontend/
@@ -126,7 +137,7 @@ frontend/
     App.tsx          routes and login protection
     api/             backend calls: types, fetch wrapper, query hooks
     auth/            login state (token in localStorage)
-    pages/           Dashboard, Accounts, Transactions, Budgets, Transfers, Rates, Login, Register
+    pages/           Dashboard, Accounts, Transactions, Budgets, Forecast, Transfers, Rates, Login, Register
     components/      layout, navigation and shared UI pieces
     lib/             money/date formatting, chart setup
 ```
@@ -135,7 +146,7 @@ frontend/
 - [x] Week 1: backend, login, accounts, expenses, exchange rates
 - [x] Week 2: React frontend + dashboard charts
 - [x] Week 3: monthly budgets per category, rate history charts
-- [ ] Week 4: runway forecast ("your money lasts until...") + recurring expenses
+- [x] Week 4: runway forecast ("your money lasts until...") + recurring expenses
 - [x] Extra: transfers between accounts, with the real cost of the bank's rate; Alembic migrations
 - [ ] Week 5: rate alerts by email, compare transfer providers
 - [ ] Week 6: PostgreSQL, deploy, demo GIF

@@ -29,6 +29,7 @@ PositiveMoney = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
 NonNegativeMoney = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
 Category = Literal[tuple(CATEGORIES)]  # type: ignore[valid-type]
 Kind = Literal["expense", "income"]
+Frequency = Literal["weekly", "monthly", "yearly"]
 Month = Annotated[str, StringConstraints(pattern=MONTH_PATTERN)]
 
 
@@ -100,6 +101,7 @@ class TransactionOut(BaseModel):
     home_currency: str
     transfer_id: int | None  # set if this row is part of a transfer (or its fee)
     transfer_account_id: int | None  # the other account in that transfer
+    recurring_id: int | None  # set if a recurring item added this row
 
 
 # --- transfers --------------------------------------------------------------
@@ -173,6 +175,53 @@ class MonthBudgets(BaseModel):
     total_spent: Decimal  # only in categories that have a budget
     budgets: list[BudgetStatus]
     unbudgeted: list[UnbudgetedSpending]
+
+
+# --- recurring --------------------------------------------------------------
+
+class RecurringCreate(BaseModel):
+    account_id: int
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    kind: Kind = "expense"
+    amount: PositiveMoney  # in the account's currency
+    category: Category
+    frequency: Frequency
+    start_on: date  # the next time it's due
+
+
+class RecurringOut(BaseModel):
+    id: int
+    name: str
+    account_id: int
+    account_name: str
+    kind: str
+    amount: Decimal
+    currency: str
+    category: str
+    frequency: Frequency
+    next_due: date
+
+
+# --- forecast ---------------------------------------------------------------
+
+class ForecastMonth(BaseModel):
+    month: str
+    income: Decimal
+    recurring: Decimal
+    everyday: Decimal  # what's left of the budgets after recurring expenses
+    lowest_balance: Decimal
+    end_balance: Decimal
+
+
+class ForecastOut(BaseModel):
+    currency: str  # the user's local currency
+    today: date
+    balance: Decimal  # all accounts, at today's rate
+    runs_out_on: date | None  # first day below zero. None = not within months_checked
+    months_checked: int
+    has_plan: bool  # False if there are no budgets or recurring items to work with
+    months: list[ForecastMonth]
+    not_counted: list[UnbudgetedSpending]  # last 90 days, categories the forecast can't see
 
 
 # --- summary ----------------------------------------------------------------

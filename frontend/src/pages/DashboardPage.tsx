@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { Bar, Doughnut } from 'react-chartjs-2'
 import { Link } from 'react-router'
-import { useAccounts, useMe, useSummaries, useSummary, useTransactions } from '../api/hooks'
+import { useAccounts, useForecast, useMe, useSummaries, useSummary, useTransactions } from '../api/hooks'
 import type { Account, MonthSummary } from '../api/types'
 import { Card, EmptyState, ErrorBox, Loading, PageHeader, inputClass } from '../components/ui'
 import { totalBalance } from '../lib/accounts'
 import { CATEGORY_COLORS, EXPENSE_COLOR, INCOME_COLOR } from '../lib/charts'
+import { forecastHeadline } from '../lib/forecast'
 import { categoryLabel, currentMonth, formatDate, formatMoney, lastMonths, monthLabel } from '../lib/format'
 import { amountColor, describe, isMoneyIn } from '../lib/transactions'
 
@@ -64,6 +65,8 @@ export function DashboardPage() {
           tone={summary.data && summary.data.net_local.startsWith('-') ? 'negative' : 'positive'} />
       </div>
 
+      <ForecastCard />
+
       <div className="mt-6 grid gap-6 lg:grid-cols-5">
         <Card className="lg:col-span-2">
           <h2 className="mb-4 font-semibold text-slate-900">Spending by category</h2>
@@ -77,6 +80,27 @@ export function DashboardPage() {
 
       <RecentTransactions month={month} local={local} accounts={list} />
     </>
+  )
+}
+
+function ForecastCard() {
+  const forecast = useForecast()
+  if (!forecast.data) return null // an extra: the dashboard works fine without it
+  const { title, detail, short } = forecastHeadline(forecast.data)
+  return (
+    <Card className="mt-4 flex flex-wrap items-center justify-between gap-3">
+      {forecast.data.has_plan ? (
+        <div>
+          <p className={`font-semibold ${short ? 'text-amber-700' : 'text-brand-600'}`}>{title}</p>
+          <p className="text-sm text-slate-500">{detail}</p>
+        </div>
+      ) : (
+        <p className="text-sm text-slate-600">Want to know how long your money will last?</p>
+      )}
+      <Link to="/forecast" className="text-sm font-medium text-brand-600 hover:underline">
+        {forecast.data.has_plan ? 'See forecast' : 'Set up your forecast'}
+      </Link>
+    </Card>
   )
 }
 

@@ -42,6 +42,7 @@ export interface Transaction {
   home_currency: string
   transfer_id: number | null // set if this row is part of a transfer (or its fee)
   transfer_account_id: number | null // the other account in that transfer
+  recurring_id: number | null // set if a recurring item added this row
 }
 
 export interface Transfer {
@@ -125,6 +126,51 @@ export interface NewBudget {
   category: string
   amount: Money
   start_month: string
+}
+
+export type Frequency = 'weekly' | 'monthly' | 'yearly'
+
+export interface NewRecurring {
+  account_id: number
+  name: string
+  kind: Kind
+  amount: Money
+  category: string
+  frequency: Frequency
+  start_on: string // the next time it's due
+}
+
+export interface Recurring {
+  id: number
+  name: string
+  account_id: number
+  account_name: string
+  kind: Kind
+  amount: Money
+  currency: string
+  category: string
+  frequency: Frequency
+  next_due: string
+}
+
+export interface ForecastMonth {
+  month: string
+  income: Money
+  recurring: Money
+  everyday: Money // what's left of the budgets after recurring expenses
+  lowest_balance: Money // can be negative even if the month ends above zero
+  end_balance: Money
+}
+
+export interface Forecast {
+  currency: string
+  today: string
+  balance: Money
+  runs_out_on: string | null // null = not within months_checked
+  months_checked: number
+  has_plan: boolean
+  months: ForecastMonth[]
+  not_counted: { category: string; spent: Money }[]
 }
 
 export interface RatePoint {

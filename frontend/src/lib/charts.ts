@@ -37,5 +37,6 @@ export const CATEGORY_COLORS: Record<string, string> = {
 }
 
 export const RATE_COLOR = '#1f8a65'
+export const SHORTFALL_COLOR = '#dc2626'
 export const INCOME_COLOR = '#1f8a65'
 export const EXPENSE_COLOR = '#f59e0b'

@@ -8,6 +8,7 @@ const links = [
   { to: '/accounts', label: 'Accounts', end: false },
   { to: '/transactions', label: 'Transactions', end: false },
   { to: '/budgets', label: 'Budgets', end: false },
+  { to: '/forecast', label: 'Forecast', end: false },
   { to: '/transfers', label: 'Transfers', end: false },
   { to: '/rates', label: 'Rates', end: false },
 ]

@@ -19,9 +19,10 @@ from app.deps import get_rate_service, month_range, not_found
 from app.models import Account, Budget, Transaction, User
 from app.money import from_minor, to_minor
 from app.rates import RateService
+from app.recurring import add_due_transactions
 from app.schemas import BudgetSet, BudgetStatus, Category, Month, MonthBudgets, UnbudgetedSpending
 
-router = APIRouter(prefix="/budgets", tags=["budgets"])
+router = APIRouter(prefix="/budgets", tags=["budgets"], dependencies=[Depends(add_due_transactions)])
 
 
 def budgets_in_effect(db: Session, user: User, month_start: date) -> dict[str, Budget]:
