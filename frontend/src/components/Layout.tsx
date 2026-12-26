@@ -7,7 +7,9 @@ const links = [
   { to: '/', label: 'Dashboard', end: true },
   { to: '/accounts', label: 'Accounts', end: false },
   { to: '/transactions', label: 'Transactions', end: false },
+  { to: '/budgets', label: 'Budgets', end: false },
   { to: '/transfers', label: 'Transfers', end: false },
+  { to: '/rates', label: 'Rates', end: false },
 ]
 
 export function Layout() {
@@ -37,7 +39,7 @@ export function Layout() {
           </nav>
           <div className="ml-auto flex items-center gap-3 text-sm">
             {me.data && (
-              <span className="hidden text-slate-500 md:inline">
+              <span className="hidden text-slate-500 xl:inline">
                 {me.data.email} · {me.data.home_currency} → {me.data.local_currency}
               </span>
             )}

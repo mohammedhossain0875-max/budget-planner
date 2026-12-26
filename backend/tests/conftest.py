@@ -37,6 +37,8 @@ class FakeFetcher:
     def __init__(self):
         self.calls: list[tuple[str, date | None]] = []
         self.offline = False
+        self.range_calls: list[tuple[str, date, date]] = []
+        self.range_rates: dict[date, Decimal] = {}
 
     def __call__(self, currency: str, on_date: date | None):
         self.calls.append((currency, on_date))
@@ -51,6 +53,13 @@ class FakeFetcher:
             raise KeyError(wanted)
         actual = max(earlier)
         return actual, FAKE_CAD_PER_USD[actual]
+
+    def range(self, currency: str, start: date, end: date):
+        """The API's date-range endpoint: one rate per working day."""
+        self.range_calls.append((currency, start, end))
+        if self.offline:
+            raise httpx.ConnectError("pretend the internet is down")
+        return {day: rate for day, rate in self.range_rates.items() if start <= day <= end}
 
 
 @pytest.fixture
@@ -79,7 +88,7 @@ def fetcher():
 
 @pytest.fixture
 def rate_service(db, fetcher):
-    return RateService(db, fetcher=fetcher, today=lambda: TODAY)
+    return RateService(db, fetcher=fetcher, today=lambda: TODAY, range_fetcher=fetcher.range)
 
 
 @pytest.fixture
@@ -92,7 +101,7 @@ def client(session_factory, fetcher):
             session.close()
 
     def override_rates(db=Depends(get_db)):
-        return RateService(db, fetcher=fetcher, today=lambda: TODAY)
+        return RateService(db, fetcher=fetcher, today=lambda: TODAY, range_fetcher=fetcher.range)
 
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_rate_service] = override_rates

@@ -21,6 +21,8 @@ export function TransfersPage() {
         <EmptyState title="You need at least two accounts to make a transfer">
           For example, your bank at home and your bank here.{' '}
           <Link to="/accounts" className="text-brand-600 underline">Go to Accounts</Link>
+          <br />
+          Just want to convert an amount? <Link to="/rates" className="text-brand-600 underline">Go to Rates</Link>
         </EmptyState>
       ) : (
         list.length >= 2 && (

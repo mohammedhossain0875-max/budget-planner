@@ -11,7 +11,7 @@ Design decisions (chosen in week 1):
 
 import json
 from collections.abc import Callable
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import httpx
@@ -38,6 +38,9 @@ class RateUnavailable(Exception):
 # (the date the rate is actually for, units of currency per 1 USD).
 Fetcher = Callable[[str, date | None], tuple[date, Decimal]]
 
+# Same idea for a whole period: (currency, start, end) -> {working day: units per 1 USD}.
+RangeFetcher = Callable[[str, date, date], dict[date, Decimal]]
+
 
 def fetch_frankfurter(currency: str, on_date: date | None) -> tuple[date, Decimal]:
     path = on_date.isoformat() if on_date else "latest"
@@ -54,18 +57,36 @@ def fetch_frankfurter(currency: str, on_date: date | None) -> tuple[date, Decima
     return date.fromisoformat(data["date"]), Decimal(data["rates"][currency])
 
 
+def fetch_frankfurter_range(currency: str, start: date, end: date) -> dict[date, Decimal]:
+    """Every working day's rate in one request (instead of one request per day).
+
+    If `start` is a weekend or holiday, the API begins at the working day before it.
+    """
+    response = httpx.get(
+        f"{FRANKFURTER_URL}/{start.isoformat()}..{end.isoformat()}",
+        params={"from": "USD", "to": currency},
+        timeout=15,
+        follow_redirects=True,
+    )
+    response.raise_for_status()
+    data = json.loads(response.text, parse_float=Decimal)
+    return {date.fromisoformat(day): Decimal(rates[currency]) for day, rates in data["rates"].items()}
+
+
 class RateService:
     def __init__(
         self,
         db: Session,
         fetcher: Fetcher = fetch_frankfurter,
         today: Callable[[], date] = date.today,
+        range_fetcher: RangeFetcher = fetch_frankfurter_range,
     ):
-        # fetcher and today are parameters so tests can swap in fakes
+        # The fetchers and today are parameters so tests can swap in fakes
         # (no internet needed, and "today" stays fixed).
         self.db = db
         self.fetcher = fetcher
         self.today = today
+        self.range_fetcher = range_fetcher
 
     def rate(self, from_currency: str, to_currency: str, on_date: date) -> Decimal:
         """How many `to_currency` you get for 1 `from_currency` on `on_date`."""
@@ -105,6 +126,37 @@ class RateService:
             self._save(currency, on_date, rate)
         return rate
 
+    def history(self, from_currency: str, to_currency: str, start: date, end: date) -> list[tuple[date, Decimal]]:
+        """The rate on each weekday from `start` to `end`, oldest first."""
+        end = min(end, self.today())
+        from_rates = self._daily_units(from_currency, start, end)
+        to_rates = self._daily_units(to_currency, start, end)
+        points = [
+            (day, to_rates[day] / from_rates[day])
+            for day in sorted(from_rates.keys() & to_rates.keys())
+            if day.weekday() < 5  # no new rates on weekends
+        ]
+        if not points:
+            raise RateUnavailable(f"No rate history available for {from_currency} to {to_currency}")
+        return points
+
+    def _daily_units(self, currency: str, start: date, end: date) -> dict[date, Decimal]:
+        days = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+        if currency == "USD" or currency in PEGGED_TO_USD:
+            return dict.fromkeys(days, PEGGED_TO_USD.get(currency, Decimal(1)))
+
+        saved = self._saved_range(currency, start, end)
+        # Only ask for the part we don't have. Today is always asked for again (see units_per_usd).
+        first_missing = next((day for day in days if day not in saved or day == self.today()), None)
+        if first_missing is None:
+            return saved
+        try:
+            fetched = self.range_fetcher(currency, first_missing, end)
+        except (httpx.HTTPError, KeyError, ValueError):
+            return saved  # API down: show whatever part of the history we have
+        self._save_range(currency, fetched)
+        return self._saved_range(currency, start, end)
+
     # --- database helpers ---------------------------------------------------
 
     def _saved_rate(self, currency: str, on_date: date) -> Decimal | None:
@@ -123,6 +175,33 @@ class RateService:
             .limit(1)
         )
         return Decimal(value) if value is not None else None
+
+    def _saved_range(self, currency: str, start: date, end: date) -> dict[date, Decimal]:
+        rows = self.db.execute(
+            select(ExchangeRate.rate_date, ExchangeRate.units_per_usd).where(
+                ExchangeRate.currency == currency,
+                ExchangeRate.rate_date >= start,
+                ExchangeRate.rate_date <= end,
+            )
+        )
+        return {day: Decimal(value) for day, value in rows}
+
+    def _save_range(self, currency: str, fetched: dict[date, Decimal]) -> None:
+        if not fetched:
+            return
+        first, last = min(fetched), max(fetched)
+        already_saved = self._saved_range(currency, first, last)
+        rate = fetched[first]
+        for i in range((last - first).days + 1):
+            day = first + timedelta(days=i)
+            # Weekends and holidays keep the last working day's rate, so they
+            # don't look like missing days next time.
+            rate = fetched.get(day, rate)
+            if day not in already_saved:
+                self.db.add(
+                    ExchangeRate(currency=currency, rate_date=day, units_per_usd=str(rate), source="frankfurter")
+                )
+        self.db.commit()
 
     def _save(self, currency: str, rate_date: date, rate: Decimal) -> None:
         existing = self.db.scalar(

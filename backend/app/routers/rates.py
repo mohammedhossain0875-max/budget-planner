@@ -1,4 +1,5 @@
-from datetime import date
+from datetime import date, timedelta
+from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
@@ -6,7 +7,7 @@ from fastapi import APIRouter, Depends, Query
 from app.deps import get_rate_service
 from app.money import convert_minor, from_minor, to_minor
 from app.rates import RateService
-from app.schemas import ConversionOut, Currency, PositiveMoney, RateOut
+from app.schemas import ConversionOut, Currency, PositiveMoney, RateHistory, RateOut, RatePoint
 
 router = APIRouter(prefix="/rates", tags=["rates"])
 
@@ -24,6 +25,27 @@ def get_rate(
         to_currency=to_currency,
         on=on,
         rate=rates.rate(from_currency, to_currency, on),
+    )
+
+
+@router.get("/history", response_model=RateHistory)
+def get_history(
+    from_currency: Annotated[Currency, Query(alias="from", examples=["SAR"])],
+    to_currency: Annotated[Currency, Query(alias="to", examples=["CAD"])],
+    days: Annotated[int, Query(ge=7, le=366)] = 90,
+    rates: RateService = Depends(get_rate_service),
+):
+    end = rates.today()
+    history = rates.history(from_currency, to_currency, end - timedelta(days=days), end)
+    points = [RatePoint(on=day, rate=round(rate, 6)) for day, rate in history]
+    return RateHistory(
+        from_currency=from_currency,
+        to_currency=to_currency,
+        latest=points[-1],
+        lowest=min(points, key=lambda p: p.rate),
+        highest=max(points, key=lambda p: p.rate),
+        average=round(sum((rate for _, rate in history), Decimal(0)) / len(history), 6),
+        points=points,
     )
 
 

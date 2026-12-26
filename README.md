@@ -4,7 +4,7 @@ A budgeting app for international students whose money comes from home in one
 currency (e.g. Saudi riyals) but who spend in another (e.g. Canadian dollars).
 Every balance and expense is shown in **both** currencies.
 
-> Status: week 2 of 6, plus transfers. FastAPI backend + React frontend with a dashboard and charts.
+> Status: week 3 of 6, plus transfers. FastAPI backend + React frontend with a dashboard, budgets and charts.
 
 ## Features so far
 - **Sign up / log in** with email + password (Argon2 hashing, JWT tokens)
@@ -17,9 +17,12 @@ Every balance and expense is shown in **both** currencies.
 - **Dashboard charts**: spending by category (doughnut) and income vs expenses over 6 months (bar)
 - **Transfers between your own accounts** (e.g. SAR at home → CAD here): not counted as spending,
   and shows **how much the bank's exchange rate really cost you** compared with the market rate
+- **Monthly budgets per category** with progress bars and a warning at 80%; changing a budget never rewrites past months
+- **Rates page** with a currency converter; works without any accounts
+- **Exchange rate history chart** (30 days, 90 days, 1 year) with the average, highest and lowest rate
 - **Database migrations** with Alembic, so updates never lose data
 - Works on phones and desktops
-- 46 automated backend tests
+- 63 automated backend tests
 
 ## Design decisions
 | Decision | Choice | Why |
@@ -46,6 +49,10 @@ Every balance and expense is shown in **both** currencies.
 | Transfers: fees | Optional fee, counted as spending in a "fees" category | A fee is money really lost, unlike the transfer itself |
 | "transfer" category | Renamed to "family support" | Money from family is real income; "transfer" now means moving your own money |
 | Database changes | Alembic migrations | Versioned, reviewable changes that keep existing data; the app applies them on startup |
+| Budgets: repeating | Each budget has a start month and applies until a newer one replaces it | No monthly re-typing, and changing a budget doesn't change whether past months were over or under |
+| Budgets: currency | The local currency | It's what you spend day to day; a moving exchange rate doesn't use up your budget |
+| Rate history: source | Frankfurter's date-range request, saved in our database | One request for a whole period; later visits only ask for the days still missing |
+| Rate history: chart | 30-day, 90-day and 1-year buttons, next to the converter on the Rates page | Compare short and long trends for any two currencies, even with only one bank account |
 
 Only currencies with 2 decimal places are supported for now (JPY, KWD, BHD etc. are not yet).
 
@@ -104,13 +111,13 @@ backend/
     main.py          app setup, routes registered here
     config.py        settings, supported currencies, categories
     database.py      database connection
-    models.py        tables: users, accounts, transactions, exchange_rates
+    models.py        tables: users, accounts, transactions, transfers, budgets, exchange_rates
     schemas.py       request/response shapes and validation
     money.py         integer money helpers
     rates.py         exchange rates: peg, API, caching, fallback
     migrate.py       runs Alembic migrations on startup
     auth.py          password hashing, tokens, current user
-    routers/         endpoints: auth, accounts, transactions, transfers, summary, rates
+    routers/         endpoints: auth, accounts, transactions, transfers, budgets, summary, rates
   migrations/        Alembic migration files (database version history)
   tests/             pytest suite (fake rates, in-memory database, migrations)
 frontend/
@@ -119,7 +126,7 @@ frontend/
     App.tsx          routes and login protection
     api/             backend calls: types, fetch wrapper, query hooks
     auth/            login state (token in localStorage)
-    pages/           Dashboard, Accounts, Transactions, Transfers, Login, Register
+    pages/           Dashboard, Accounts, Transactions, Budgets, Transfers, Rates, Login, Register
     components/      layout, navigation and shared UI pieces
     lib/             money/date formatting, chart setup
 ```
@@ -127,7 +134,7 @@ frontend/
 ## Roadmap
 - [x] Week 1: backend, login, accounts, expenses, exchange rates
 - [x] Week 2: React frontend + dashboard charts
-- [ ] Week 3: monthly budgets per category, rate history charts
+- [x] Week 3: monthly budgets per category, rate history charts
 - [ ] Week 4: runway forecast ("your money lasts until...") + recurring expenses
 - [x] Extra: transfers between accounts, with the real cost of the bank's rate; Alembic migrations
 - [ ] Week 5: rate alerts by email, compare transfer providers

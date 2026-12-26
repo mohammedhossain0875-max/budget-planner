@@ -5,12 +5,15 @@ import {
   BarElement,
   CategoryScale,
   Chart as ChartJS,
+  Filler,
   Legend,
   LinearScale,
+  LineElement,
+  PointElement,
   Tooltip,
 } from 'chart.js'
 
-ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, Tooltip, Legend)
+ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, LineElement, PointElement, Filler, Tooltip, Legend)
 ChartJS.defaults.font.family = 'ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif'
 ChartJS.defaults.color = '#475569' // slate-600
 
@@ -33,5 +36,6 @@ export const CATEGORY_COLORS: Record<string, string> = {
   other: '#94a3b8',
 }
 
+export const RATE_COLOR = '#1f8a65'
 export const INCOME_COLOR = '#1f8a65'
 export const EXPENSE_COLOR = '#f59e0b'

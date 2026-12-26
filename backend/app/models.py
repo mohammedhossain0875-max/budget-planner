@@ -109,6 +109,26 @@ class Transfer(Base):
     )
 
 
+class Budget(Base):
+    """A monthly spending limit for one category, e.g. groceries: 400 CAD from 2026-11.
+
+    A budget applies from its start_month until a newer row for the same category
+    takes over. Changing a budget adds a row instead of editing the old one, so past
+    months keep the limit they really had (decision 29).
+    """
+
+    __tablename__ = "budgets"
+    __table_args__ = (UniqueConstraint("user_id", "category", "start_month"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    category: Mapped[str] = mapped_column(String(50))
+    start_month: Mapped[date] = mapped_column(Date)  # always the 1st of the month
+    # In the user's local currency. None = the budget stops from this month on.
+    amount_minor: Mapped[int | None] = mapped_column(default=None)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
 class ExchangeRate(Base):
     """Cache of daily rates, stored as "units of currency per 1 USD".
 

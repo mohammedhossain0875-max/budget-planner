@@ -29,6 +29,11 @@ CATEGORIES = [
     "family support", "salary", "other",
 ]
 
+MONTH_PATTERN = r"^20\d{2}-(0[1-9]|1[0-2])$"  # e.g. 2026-11
+
+# A budget is flagged as "near" its limit from this percentage on.
+BUDGET_WARNING_PERCENT = 80
+
 # Default: backend/budget.db, no matter which folder the server is started from.
 _BACKEND_DIR = Path(__file__).resolve().parent.parent
 DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{(_BACKEND_DIR / 'budget.db').as_posix()}")

@@ -5,10 +5,9 @@ from datetime import date
 from fastapi import Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.config import MONTH_PATTERN  # noqa: F401  (used by the routers)
 from app.database import get_db
 from app.rates import RateService
-
-MONTH_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"  # e.g. 2026-11
 
 
 def get_rate_service(db: Session = Depends(get_db)) -> RateService:

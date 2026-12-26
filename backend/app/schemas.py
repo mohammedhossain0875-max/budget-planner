@@ -11,6 +11,7 @@ from app.config import (
     CATEGORIES,
     DEFAULT_HOME_CURRENCY,
     DEFAULT_LOCAL_CURRENCY,
+    MONTH_PATTERN,
     SUPPORTED_CURRENCIES,
 )
 
@@ -28,6 +29,7 @@ PositiveMoney = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
 NonNegativeMoney = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
 Category = Literal[tuple(CATEGORIES)]  # type: ignore[valid-type]
 Kind = Literal["expense", "income"]
+Month = Annotated[str, StringConstraints(pattern=MONTH_PATTERN)]
 
 
 # --- users ------------------------------------------------------------------
@@ -142,6 +144,37 @@ class TransferOut(BaseModel):
     rate_cost_percent: Decimal
 
 
+# --- budgets ----------------------------------------------------------------
+
+class BudgetSet(BaseModel):
+    amount: PositiveMoney  # in the user's local currency
+    start_month: Month | None = None  # defaults to this month
+
+
+class BudgetStatus(BaseModel):
+    category: str
+    amount: Decimal
+    start_month: str  # when this amount took effect
+    spent: Decimal
+    remaining: Decimal  # negative when over budget
+    percent_used: int
+    status: Literal["ok", "near", "over"]
+
+
+class UnbudgetedSpending(BaseModel):
+    category: str
+    spent: Decimal
+
+
+class MonthBudgets(BaseModel):
+    month: str
+    currency: str  # the user's local currency
+    total_budget: Decimal
+    total_spent: Decimal  # only in categories that have a budget
+    budgets: list[BudgetStatus]
+    unbudgeted: list[UnbudgetedSpending]
+
+
 # --- summary ----------------------------------------------------------------
 
 class CategoryTotal(BaseModel):
@@ -170,6 +203,21 @@ class RateOut(BaseModel):
     to_currency: str
     on: date
     rate: Decimal
+
+
+class RatePoint(BaseModel):
+    on: date
+    rate: Decimal
+
+
+class RateHistory(BaseModel):
+    from_currency: str
+    to_currency: str
+    latest: RatePoint
+    lowest: RatePoint
+    highest: RatePoint
+    average: Decimal
+    points: list[RatePoint]  # one per weekday, oldest first
 
 
 class ConversionOut(RateOut):

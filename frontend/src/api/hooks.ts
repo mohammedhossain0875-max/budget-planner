@@ -1,15 +1,18 @@
 // Decision 20: TanStack Query loads data, caches it, tracks loading/error states,
 // and refreshes the right data after a change (e.g. new expense -> new balances).
 
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, query } from './client'
 import type {
   Account,
   Conversion,
+  MonthBudgets,
   MonthSummary,
   NewAccount,
+  NewBudget,
   NewTransaction,
   NewTransfer,
+  RateHistory,
   Transaction,
   Transfer,
   TransactionFilters,
@@ -24,6 +27,8 @@ export const keys = {
   transactions: (filters: TransactionFilters = {}) => ['transactions', filters] as const,
   summary: (month: string) => ['summary', month] as const,
   transfers: ['transfers'] as const,
+  budgets: (month: string) => ['budgets', month] as const,
+  rateHistory: (from: string, to: string, days: number) => ['rate-history', from, to, days] as const,
   conversion: (from: string, to: string, amount: string, on: string) => ['conversion', from, to, amount, on] as const,
   categories: ['categories'] as const,
   currencies: ['currencies'] as const,
@@ -86,6 +91,7 @@ function useRefreshMoneyData() {
       client.invalidateQueries({ queryKey: ['transactions'] }),
       client.invalidateQueries({ queryKey: ['summary'] }),
       client.invalidateQueries({ queryKey: ['transfers'] }),
+      client.invalidateQueries({ queryKey: ['budgets'] }), // spending changed
     ])
 }
 
@@ -141,6 +147,41 @@ export function useDeleteTransfer() {
   return useMutation({
     mutationFn: (id: number) => api<void>(`/transfers/${id}`, { method: 'DELETE' }),
     onSuccess: refresh,
+  })
+}
+
+export function useBudgets(month: string) {
+  return useQuery({
+    queryKey: keys.budgets(month),
+    queryFn: () => api<MonthBudgets>(`/budgets${query({ month })}`),
+  })
+}
+
+export function useSetBudget() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ category, ...body }: NewBudget) =>
+      api<MonthBudgets>(`/budgets/${encodeURIComponent(category)}`, { method: 'PUT', body: JSON.stringify(body) }),
+    // A budget also applies to later months, so refresh every month.
+    onSuccess: () => client.invalidateQueries({ queryKey: ['budgets'] }),
+  })
+}
+
+export function useStopBudget() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ category, from_month }: { category: string; from_month: string }) =>
+      api<void>(`/budgets/${encodeURIComponent(category)}${query({ from_month })}`, { method: 'DELETE' }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['budgets'] }),
+  })
+}
+
+export function useRateHistory(from: string, to: string, days: number) {
+  return useQuery({
+    queryKey: keys.rateHistory(from, to, days),
+    queryFn: () => api<RateHistory>(`/rates/history${query({ from, to, days })}`),
+    staleTime: 60 * 60_000, // rates are published once a day
+    placeholderData: keepPreviousData, // keep the old line on screen while a new range loads
   })
 }
 

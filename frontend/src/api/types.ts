@@ -102,6 +102,46 @@ export interface MonthSummary {
   expenses_by_category: CategoryTotal[]
 }
 
+export interface BudgetStatus {
+  category: string
+  amount: Money
+  start_month: string // "2026-11": when this amount took effect
+  spent: Money
+  remaining: Money // negative when over budget
+  percent_used: number
+  status: 'ok' | 'near' | 'over'
+}
+
+export interface MonthBudgets {
+  month: string
+  currency: string
+  total_budget: Money
+  total_spent: Money // only in categories that have a budget
+  budgets: BudgetStatus[]
+  unbudgeted: { category: string; spent: Money }[]
+}
+
+export interface NewBudget {
+  category: string
+  amount: Money
+  start_month: string
+}
+
+export interface RatePoint {
+  on: string
+  rate: string
+}
+
+export interface RateHistory {
+  from_currency: string
+  to_currency: string
+  latest: RatePoint
+  lowest: RatePoint
+  highest: RatePoint
+  average: string
+  points: RatePoint[] // one per weekday, oldest first
+}
+
 export interface NewAccount {
   name: string
   currency: string
