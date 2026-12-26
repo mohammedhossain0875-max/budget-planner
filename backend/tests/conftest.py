@@ -16,7 +16,7 @@ from sqlalchemy.orm import sessionmaker  # noqa: E402
 from sqlalchemy.pool import StaticPool  # noqa: E402
 
 from app.database import Base, get_db  # noqa: E402
-from app.deps import get_rate_service  # noqa: E402
+from app.deps import get_mailer, get_rate_service  # noqa: E402
 from app.main import app  # noqa: E402
 from app.rates import RateService  # noqa: E402
 
@@ -92,7 +92,13 @@ def rate_service(db, fetcher):
 
 
 @pytest.fixture
-def client(session_factory, fetcher):
+def emails():
+    """Every email the app "sent": (to, subject, text)."""
+    return []
+
+
+@pytest.fixture
+def client(session_factory, fetcher, emails):
     def override_get_db():
         session = session_factory()
         try:
@@ -105,6 +111,7 @@ def client(session_factory, fetcher):
 
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_rate_service] = override_rates
+    app.dependency_overrides[get_mailer] = lambda: lambda *email: emails.append(email)
     # Not used as `with TestClient(...)`, so startup doesn't create a real budget.db file.
     yield TestClient(app)
     app.dependency_overrides.clear()

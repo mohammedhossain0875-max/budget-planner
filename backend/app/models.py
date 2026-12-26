@@ -19,6 +19,8 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     # Only the Argon2 hash is stored, never the password itself.
     password_hash: Mapped[str] = mapped_column(String(255))
+    # Part of every login token. Raising it logs the user out everywhere.
+    token_version: Mapped[int] = mapped_column(default=0, server_default="0")
     home_currency: Mapped[str] = mapped_column(String(3))  # e.g. SAR
     local_currency: Mapped[str] = mapped_column(String(3))  # e.g. CAD
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
@@ -156,6 +158,36 @@ class RecurringItem(Base):
     account: Mapped[Account] = relationship(back_populates="recurring_items")
     # Stopping an item keeps its past transactions (their recurring_id becomes None).
     transactions: Mapped[list[Transaction]] = relationship(back_populates="recurring_item")
+
+
+class RateAlert(Base):
+    """"Email me when 1 SAR reaches 0.39 CAD." Sent once, then switched off."""
+
+    __tablename__ = "rate_alerts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    from_currency: Mapped[str] = mapped_column(String(3))
+    to_currency: Mapped[str] = mapped_column(String(3))
+    direction: Mapped[str] = mapped_column(String(5))  # above (rises to the target) or below (falls to it)
+    target_rate: Mapped[str] = mapped_column(String(40))
+    active: Mapped[bool] = mapped_column(default=True)
+    triggered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    triggered_rate: Mapped[str | None] = mapped_column(String(40), default=None)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class PasswordReset(Base):
+    """One "Forgot password?" link. Deleted once used."""
+
+    __tablename__ = "password_resets"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    # Only a hash, like passwords: someone who sees the database can't use the link.
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class ExchangeRate(Base):

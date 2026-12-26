@@ -40,9 +40,9 @@ def verify_password(password: str, password_hash: str | None) -> bool:
     return password_hasher.verify(password, password_hash)
 
 
-def create_access_token(user_id: int) -> str:
+def create_access_token(user: User) -> str:
     expires = datetime.now(timezone.utc) + timedelta(minutes=TOKEN_EXPIRE_MINUTES)
-    return jwt.encode({"sub": str(user_id), "exp": expires}, SECRET_KEY, algorithm=ALGORITHM)
+    return jwt.encode({"sub": str(user.id), "ver": user.token_version, "exp": expires}, SECRET_KEY, algorithm=ALGORITHM)
 
 
 def get_current_user(
@@ -60,6 +60,7 @@ def get_current_user(
     except (jwt.InvalidTokenError, KeyError, ValueError):
         raise unauthorized
     user = db.get(User, user_id)
-    if user is None:
+    # An older version means the password was reset after this token was made.
+    if user is None or payload.get("ver") != user.token_version:
         raise unauthorized
     return user

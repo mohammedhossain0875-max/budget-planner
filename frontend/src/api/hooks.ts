@@ -5,15 +5,19 @@ import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } f
 import { api, query } from './client'
 import type {
   Account,
+  Comparison,
   Conversion,
   Forecast,
   MonthBudgets,
   MonthSummary,
   NewAccount,
+  NewAlert,
   NewBudget,
+  NewComparison,
   NewRecurring,
   NewTransaction,
   NewTransfer,
+  RateAlert,
   RateHistory,
   Recurring,
   Transaction,
@@ -32,6 +36,7 @@ export const keys = {
   transfers: ['transfers'] as const,
   recurring: ['recurring'] as const,
   forecast: ['forecast'] as const,
+  alerts: ['alerts'] as const,
   budgets: (month: string) => ['budgets', month] as const,
   rateHistory: (from: string, to: string, days: number) => ['rate-history', from, to, days] as const,
   conversion: (from: string, to: string, amount: string, on: string) => ['conversion', from, to, amount, on] as const,
@@ -223,6 +228,34 @@ export function useRateHistory(from: string, to: string, days: number) {
     staleTime: 60 * 60_000, // rates are published once a day
     placeholderData: keepPreviousData, // keep the old line on screen while a new range loads
   })
+}
+
+export function useCompare() {
+  return useMutation({
+    mutationFn: (comparison: NewComparison) =>
+      api<Comparison>('/rates/compare', { method: 'POST', body: JSON.stringify(comparison) }),
+  })
+}
+
+export function useAlerts() {
+  return useQuery({ queryKey: keys.alerts, queryFn: () => api<RateAlert[]>('/alerts') })
+}
+
+function useAlertChange<T>(change: (input: T) => Promise<unknown>) {
+  const client = useQueryClient()
+  return useMutation({ mutationFn: change, onSuccess: () => client.invalidateQueries({ queryKey: keys.alerts }) })
+}
+
+export function useCreateAlert() {
+  return useAlertChange((alert: NewAlert) => api<RateAlert>('/alerts', { method: 'POST', body: JSON.stringify(alert) }))
+}
+
+export function useReactivateAlert() {
+  return useAlertChange((id: number) => api<RateAlert>(`/alerts/${id}/reactivate`, { method: 'POST' }))
+}
+
+export function useDeleteAlert() {
+  return useAlertChange((id: number) => api<void>(`/alerts/${id}`, { method: 'DELETE' }))
 }
 
 /** Market-rate estimate, e.g. 7500 SAR -> CAD on a given day. Only runs once the amount is valid. */

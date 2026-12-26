@@ -1,7 +1,7 @@
 """Request and response shapes. Pydantic checks every request against these
 automatically and returns a clear 422 error if something is wrong."""
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -35,9 +35,12 @@ Month = Annotated[str, StringConstraints(pattern=MONTH_PATTERN)]
 
 # --- users ------------------------------------------------------------------
 
+Password = Annotated[str, Field(min_length=8, max_length=128)]
+
+
 class UserCreate(BaseModel):
     email: EmailStr
-    password: Annotated[str, Field(min_length=8, max_length=128)]
+    password: Password
     home_currency: Currency = DEFAULT_HOME_CURRENCY
     local_currency: Currency = DEFAULT_LOCAL_CURRENCY
 
@@ -52,6 +55,15 @@ class UserOut(BaseModel):
 class Token(BaseModel):
     access_token: str
     token_type: str = "bearer"
+
+
+class ForgotPassword(BaseModel):
+    email: EmailStr
+
+
+class ResetPassword(BaseModel):
+    token: Annotated[str, Field(max_length=200)]
+    password: Password
 
 
 # --- accounts ---------------------------------------------------------------
@@ -272,3 +284,75 @@ class RateHistory(BaseModel):
 class ConversionOut(RateOut):
     amount: Decimal
     converted: Decimal
+
+
+# --- comparing transfer providers -------------------------------------------
+
+Rate = Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=6)]
+
+
+class Quote(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
+    fee: NonNegativeMoney = Decimal("0")  # in from_currency, taken out of the amount
+    rate: Rate  # what the provider gives for 1 from_currency
+
+
+class CompareRequest(BaseModel):
+    from_currency: Currency
+    to_currency: Currency
+    amount: PositiveMoney  # everything that leaves your account, fee included
+    quotes: Annotated[list[Quote], Field(min_length=1, max_length=10)]
+
+    @model_validator(mode="after")
+    def makes_sense(self):
+        if self.from_currency == self.to_currency:
+            raise ValueError("Pick two different currencies")
+        for quote in self.quotes:
+            if quote.fee >= self.amount:
+                raise ValueError(f"The fee of {quote.name} is as big as the amount you're sending")
+        return self
+
+
+class QuoteResult(BaseModel):
+    name: str
+    fee: Decimal
+    rate: Decimal
+    received: Decimal  # in to_currency
+    # Fee and rate together, compared with the market rate and no fee. In to_currency.
+    total_cost: Decimal
+    total_cost_percent: Decimal
+    less_than_best: Decimal  # how much less arrives than with the best provider
+
+
+class CompareResult(BaseModel):
+    from_currency: str
+    to_currency: str
+    amount: Decimal
+    market_rate: Decimal
+    market_amount: Decimal
+    results: list[QuoteResult]  # best first
+
+
+# --- rate alerts ------------------------------------------------------------
+
+class AlertCreate(BaseModel):
+    from_currency: Currency
+    to_currency: Currency
+    target_rate: Rate
+
+    @model_validator(mode="after")
+    def different_currencies(self):
+        if self.from_currency == self.to_currency:
+            raise ValueError("Pick two different currencies")
+        return self
+
+
+class AlertOut(BaseModel):
+    id: int
+    from_currency: str
+    to_currency: str
+    direction: Literal["above", "below"]
+    target_rate: Decimal
+    active: bool
+    triggered_at: datetime | None  # when the email was sent (UTC)
+    triggered_rate: Decimal | None

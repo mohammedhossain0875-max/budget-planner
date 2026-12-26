@@ -7,12 +7,18 @@ from sqlalchemy.orm import Session
 
 from app.config import MONTH_PATTERN  # noqa: F401  (used by the routers)
 from app.database import get_db
+from app.mail import Mailer, send_email
 from app.rates import RateService
 
 
 def get_rate_service(db: Session = Depends(get_db)) -> RateService:
     """Tests replace this with a RateService that uses fake rates."""
     return RateService(db)
+
+
+def get_mailer() -> Mailer:
+    """Tests replace this with one that only records emails."""
+    return send_email
 
 
 def month_range(month: str) -> tuple[date, date]:

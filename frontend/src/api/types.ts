@@ -188,6 +188,44 @@ export interface RateHistory {
   points: RatePoint[] // one per weekday, oldest first
 }
 
+export interface NewComparison {
+  from_currency: string
+  to_currency: string
+  amount: Money
+  quotes: { name: string; fee: Money; rate: string }[]
+}
+
+export interface Comparison {
+  from_currency: string
+  to_currency: string
+  amount: Money
+  market_rate: string
+  market_amount: Money
+  results: {
+    name: string
+    fee: Money
+    rate: string
+    received: Money
+    total_cost: Money // fee and rate together. Negative = better than market
+    total_cost_percent: string
+    less_than_best: Money
+  }[] // best first
+}
+
+export interface NewAlert {
+  from_currency: string
+  to_currency: string
+  target_rate: string
+}
+
+export interface RateAlert extends NewAlert {
+  id: number
+  direction: 'above' | 'below'
+  active: boolean
+  triggered_at: string | null // when the email was sent, UTC
+  triggered_rate: string | null
+}
+
 export interface NewAccount {
   name: string
   currency: string

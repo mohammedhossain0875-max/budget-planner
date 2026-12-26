@@ -4,7 +4,7 @@ A budgeting app for international students whose money comes from home in one
 currency (e.g. Saudi riyals) but who spend in another (e.g. Canadian dollars).
 Every balance and expense is shown in **both** currencies.
 
-> Status: week 4 of 6, plus transfers. FastAPI backend + React frontend with a dashboard, budgets, forecast and charts.
+> Status: week 5 of 6, plus transfers. FastAPI backend + React frontend with a dashboard, budgets, forecast and charts.
 
 ## Features so far
 - **Sign up / log in** with email + password (Argon2 hashing, JWT tokens)
@@ -22,9 +22,12 @@ Every balance and expense is shown in **both** currencies.
 - **Forecast**: the date your money runs out, with a month-by-month breakdown
 - **Rates page** with a currency converter; works without any accounts
 - **Exchange rate history chart** (30 days, 90 days, 1 year) with the average, highest and lowest rate
+- **Transfer provider comparison**: enter each provider's fee and rate, see which one gets the most money across
+- **Rate alerts by email**: "tell me when 1 SAR reaches 0.39 CAD"
+- **Forgot password** with a one-time emailed link
 - **Database migrations** with Alembic, so updates never lose data
 - Works on phones and desktops
-- 92 automated backend tests
+- 116 automated backend tests
 
 ## Design decisions
 | Decision | Choice | Why |
@@ -60,6 +63,13 @@ Every balance and expense is shown in **both** currencies.
 | Forecast: everyday spending | Your budgets, spread evenly over each month | Shows what your plan leads to; it warns about spending that has no budget |
 | Forecast: budget + recurring in one category | The recurring payment uses up the budget first | Rent with both is only counted once |
 | Forecast: income | Only income marked as recurring | A one-time gift isn't assumed to happen again |
+| Email | Plain SMTP, set up in a private `.env` file; saved to a folder during development | Works with any email service, and can be tested without one |
+| Alerts: when to check | A separate script that runs once a day | Works while the website sleeps; rates are only published once per working day |
+| Alerts: repeating | One email, then the alert switches off | No daily spam. A failed email is tried again on the next run |
+| Provider prices | Entered by the user | Built-in fees go out of date and would give wrong answers about real money |
+| Password reset links | Random, stored only as a hash, work once, for 30 minutes | A leaked database doesn't leak working links |
+| After a password reset | Every existing login ends | If someone else was in the account, they're out |
+| Reset for an unknown email | Same answer as for a real one | Doesn't reveal who has an account |
 
 Only currencies with 2 decimal places are supported for now (JPY, KWD, BHD etc. are not yet).
 
@@ -92,7 +102,14 @@ In development, the frontend forwards `/api/...` requests to the backend (see `f
 2. Click **Authorize** (top right) and log in with your email as the username
 3. Try `POST /accounts`, `POST /transactions` and `GET /summary`
 
-Set a `SECRET_KEY` environment variable to keep logins working across restarts.
+**Settings:** copy `backend/.env.example` to `backend/.env`. Set `SECRET_KEY` there to keep logins working across restarts.
+
+**Emails:** until you fill in the `SMTP_...` settings, emails are saved as text files in `backend/outbox/`.
+
+**Rate alerts:** run this once a day (in `backend/`), after about 16:00 Central European Time:
+```bash
+python -m app.check_alerts
+```
 
 **Database changes:** the backend applies migrations automatically on startup. To work with them yourself (in `backend/`):
 ```bash
@@ -119,16 +136,18 @@ backend/
     config.py        settings, supported currencies, categories
     database.py      database connection
     models.py        tables: users, accounts, transactions, transfers, budgets,
-                     recurring_items, exchange_rates
+                     recurring_items, rate_alerts, password_resets, exchange_rates
     schemas.py       request/response shapes and validation
     money.py         integer money helpers
     rates.py         exchange rates: peg, API, caching, fallback
     recurring.py     due dates, adds recurring items when due
     forecast.py      simulates your balance day by day
+    mail.py          sends email, or saves it to a folder
+    check_alerts.py  daily script that emails rate alerts
     migrate.py       runs Alembic migrations on startup
     auth.py          password hashing, tokens, current user
     routers/         endpoints: auth, accounts, transactions, transfers, budgets, recurring,
-                     forecast, summary, rates
+                     forecast, summary, rates, alerts
   migrations/        Alembic migration files (database version history)
   tests/             pytest suite (fake rates, in-memory database, migrations)
 frontend/
@@ -137,7 +156,8 @@ frontend/
     App.tsx          routes and login protection
     api/             backend calls: types, fetch wrapper, query hooks
     auth/            login state (token in localStorage)
-    pages/           Dashboard, Accounts, Transactions, Budgets, Forecast, Transfers, Rates, Login, Register
+    pages/           Dashboard, Accounts, Transactions, Budgets, Forecast, Transfers, Rates, Login, Register,
+                     ForgotPassword, ResetPassword
     components/      layout, navigation and shared UI pieces
     lib/             money/date formatting, chart setup
 ```
@@ -148,7 +168,7 @@ frontend/
 - [x] Week 3: monthly budgets per category, rate history charts
 - [x] Week 4: runway forecast ("your money lasts until...") + recurring expenses
 - [x] Extra: transfers between accounts, with the real cost of the bank's rate; Alembic migrations
-- [ ] Week 5: rate alerts by email, compare transfer providers
+- [x] Week 5: rate alerts by email, compare transfer providers, password reset
 - [ ] Week 6: PostgreSQL, deploy, demo GIF
 
 *Not financial advice. Rates are informational, from European Central Bank data via Frankfurter.*

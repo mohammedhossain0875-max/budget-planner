@@ -25,7 +25,7 @@ def test_fresh_database_matches_models(tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'fresh.db'}")
     upgrade_to_latest(engine)
     assert schema_differences(engine) == []
-    assert current_version(engine) == "0004"
+    assert current_version(engine) == "0005"
 
 
 def test_week1_database_is_upgraded_and_data_kept(tmp_path):
@@ -52,7 +52,7 @@ def test_week1_database_is_upgraded_and_data_kept(tmp_path):
 
     upgrade_to_latest(engine)
 
-    assert current_version(engine) == "0004"
+    assert current_version(engine) == "0005"
     assert schema_differences(engine) == []
     with engine.connect() as connection:
         categories = dict(connection.execute(text("SELECT id, category FROM transactions")).all())
@@ -63,7 +63,7 @@ def test_running_twice_is_harmless(tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'twice.db'}")
     upgrade_to_latest(engine)
     upgrade_to_latest(engine)
-    assert current_version(engine) == "0004"
+    assert current_version(engine) == "0005"
 
 
 def test_downgrade_works(tmp_path):

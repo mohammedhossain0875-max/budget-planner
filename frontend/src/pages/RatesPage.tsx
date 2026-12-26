@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useConversion, useCurrencies, useMe } from '../api/hooks'
 import type { User } from '../api/types'
+import { AlertsCard } from '../components/AlertsCard'
+import { CompareCard } from '../components/CompareCard'
 import { RateHistoryCard } from '../components/RateHistoryCard'
 import { Button, Card, EmptyState, ErrorBox, Field, inputClass, Loading, PageHeader } from '../components/ui'
 import { formatMoney, todayISO } from '../lib/format'
@@ -9,7 +11,7 @@ export function RatesPage() {
   const me = useMe()
   return (
     <>
-      <PageHeader title="Rates" subtitle="Convert between currencies and see how the rate has moved. No accounts needed." />
+      <PageHeader title="Rates" subtitle="Convert, compare providers, and see how the rate has moved. No accounts needed." />
       <ErrorBox error={me.error} />
       {me.isPending && <Loading />}
       {me.data && <Rates user={me.data} />}
@@ -45,7 +47,12 @@ function Rates({ user }: { user: User }) {
       {from === to ? (
         <EmptyState title="Pick two different currencies" />
       ) : (
-        <RateHistoryCard from={from} to={to} />
+        // The key starts these fresh when the currencies change, since rates for one pair mean nothing for another.
+        <div key={`${from}-${to}`}>
+          <CompareCard amount={amount} from={from} to={to} />
+          <RateHistoryCard from={from} to={to} />
+          <AlertsCard from={from} to={to} />
+        </div>
       )}
     </>
   )

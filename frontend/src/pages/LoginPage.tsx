@@ -8,6 +8,7 @@ export function LoginPage() {
   const { login } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
+  const state = location.state as { from?: string; message?: string } | null
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<unknown>(null)
@@ -20,7 +21,7 @@ export function LoginPage() {
     try {
       await login(email, password)
       // Go back to the page they originally wanted, or the dashboard.
-      const from = (location.state as { from?: string } | null)?.from ?? '/'
+      const from = state?.from ?? '/'
       navigate(from, { replace: true })
     } catch (err) {
       setError(err)
@@ -41,6 +42,7 @@ export function LoginPage() {
         </>
       }
     >
+      {state?.message && <p role="status" className="mb-4 text-sm text-brand-600">{state.message}</p>}
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <Field label="Email" htmlFor="email">
           <input id="email" type="email" required autoComplete="email" className={inputClass}
@@ -54,6 +56,7 @@ export function LoginPage() {
         <Button type="submit" disabled={submitting}>
           {submitting ? 'Logging in…' : 'Log in'}
         </Button>
+        <Link to="/forgot-password" className="text-center text-sm text-brand-600 hover:underline">Forgot password?</Link>
       </form>
     </AuthCard>
   )
